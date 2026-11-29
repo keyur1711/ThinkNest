@@ -20,6 +20,31 @@ const registerAdmin = async (req, res) => {
       });
     }
 
+    // Security check: protect admin registration
+    const existingAdminsCount = await Admin.countDocuments();
+    const configuredKey = process.env.ADMIN_REGISTER_KEY;
+    const providedKey = req.body.adminSecret || req.headers['x-admin-key'];
+
+    if (existingAdminsCount > 0) {
+      if (!configuredKey) {
+        return res.status(403).json({
+          success: false,
+          message: 'Admin registration is closed. An admin account already exists. Set ADMIN_REGISTER_KEY in your server environment to authorize additional registrations.',
+        });
+      }
+      if (providedKey !== configuredKey) {
+        return res.status(403).json({
+          success: false,
+          message: 'Invalid admin registration secret key',
+        });
+      }
+    } else if (configuredKey && providedKey !== configuredKey) {
+      return res.status(403).json({
+        success: false,
+        message: 'Invalid admin registration secret key',
+      });
+    }
+
     const existingAdmin = await Admin.findOne({ email });
     if (existingAdmin) {
       return res.status(400).json({
