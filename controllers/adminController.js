@@ -45,7 +45,8 @@ const registerAdmin = async (req, res) => {
       });
     }
 
-    const existingAdmin = await Admin.findOne({ email });
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const existingAdmin = await Admin.exists({ email: normalizedEmail });
     if (existingAdmin) {
       return res.status(400).json({
         success: false,
@@ -53,7 +54,7 @@ const registerAdmin = async (req, res) => {
       });
     }
 
-    const admin = await Admin.create({ name, email, password });
+    const admin = await Admin.create({ name, email: normalizedEmail, password });
 
     res.status(201).json({
       success: true,
@@ -84,7 +85,8 @@ const loginAdmin = async (req, res) => {
       });
     }
 
-    const admin = await Admin.findOne({ email }).select('+password');
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const admin = await Admin.findOne({ email: normalizedEmail }).select('+password');
     if (!admin) {
       return res.status(401).json({
         success: false,

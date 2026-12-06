@@ -14,5 +14,7 @@ const subscriberSchema = new mongoose.Schema({
   },
 });
 
+subscriberSchema.index({ createdAt: -1 });
+
 const Subscriber = mongoose.model('Subscriber', subscriberSchema);
 module.exports = Subscriber;

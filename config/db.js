@@ -3,7 +3,10 @@ const mongoose = require('mongoose');
 
 const options = {
   serverSelectionTimeoutMS: 15000,
+  connectTimeoutMS: 15000,
   socketTimeoutMS: 45000,
+  maxPoolSize: 10,
+  family: 4,
 };
 
 /**
@@ -19,7 +22,7 @@ function resolveSrvViaDoH(mongoSrvUri) {
   const qIdx = rest.indexOf('?');
   const srvHost = slashIdx === -1 ? (qIdx === -1 ? rest : rest.slice(0, qIdx)) : rest.slice(0, slashIdx);
   const pathPart =
-      slashIdx === -1 ? '' : rest.slice(slashIdx + 1, qIdx === -1 ? undefined : qIdx);
+    slashIdx === -1 ? '' : rest.slice(slashIdx + 1, qIdx === -1 ? undefined : qIdx);
   const query = qIdx === -1 ? '' : rest.slice(qIdx + 1);
   const db = pathPart || 'test';
   const srvName = `_mongodb._tcp.${srvHost}`.replace(/\.$/, '');
@@ -52,7 +55,7 @@ function resolveSrvViaDoH(mongoSrvUri) {
         }
       });
     });
-    req.setTimeout(10000, function () {
+    req.setTimeout(8000, function () {
       this.destroy();
       reject(new Error('DoH request timeout'));
     });
@@ -60,7 +63,7 @@ function resolveSrvViaDoH(mongoSrvUri) {
   });
 }
 
-function connectDB() {
+async function connectDB() {
   let uri =
     process.env.MONGO_URI ||
     process.env.MONGODB_URI ||
@@ -69,38 +72,35 @@ function connectDB() {
 
   uri = uri.trim();
 
-  function tryConnect(connectionUri) {
-    return mongoose.connect(connectionUri, options).then((conn) => {
-      console.log('MongoDB Connected:', conn.connection.host);
-      console.log('Database:', conn.connection.name);
-      return conn;
-    });
+  async function tryConnect(connectionUri) {
+    const conn = await mongoose.connect(connectionUri, options);
+    console.log('MongoDB Connected:', conn.connection.host);
+    console.log('Database:', conn.connection.name);
+    return conn;
   }
 
-  const isSrv = uri.startsWith('mongodb+srv://');
+  if (uri.startsWith('mongodb+srv://')) {
+    let resolvedUri = null;
+    try {
+      resolvedUri = await resolveSrvViaDoH(uri);
+    } catch (dohErr) {
+      console.warn('DoH SRV lookup skipped, falling back to system DNS:', dohErr.message);
+    }
 
-  if (isSrv) {
-    // Resolve SRV via DNS-over-HTTPS first (avoids system DNS timeout), then connect
-    console.warn('Resolving MongoDB Atlas via DNS-over-HTTPS (avoids SRV timeout)...');
-    return resolveSrvViaDoH(uri)
-      .then((standardUri) => tryConnect(standardUri))
-      .catch((dohErr) => {
-        console.warn('DoH failed, trying system DNS (may timeout)...', dohErr.message);
-        return tryConnect(uri).catch((err) => {
-          console.error('MongoDB connection error:', err.message);
-          console.error('');
-          console.error('Use the standard connection string from Atlas:');
-          console.error('  Atlas → Connect → Connect your application → Standard connection string');
-          console.error('  Set it as MONGO_URI in .env (replace mongodb+srv with that string)');
-          throw err;
-        });
-      });
+    try {
+      return await tryConnect(resolvedUri || uri);
+    } catch (err) {
+      console.error('MongoDB connection error:', err.message);
+      throw err;
+    }
   }
 
-  return tryConnect(uri).catch((err) => {
+  try {
+    return await tryConnect(uri);
+  } catch (err) {
     console.error('MongoDB connection error:', err.message);
     throw err;
-  });
+  }
 }
 
 module.exports = connectDB;

@@ -11,6 +11,11 @@ const contactSchema = new mongoose.Schema({
     required: [true, 'Email is required'],
     trim: true,
   },
+  subject: {
+    type: String,
+    trim: true,
+    default: '',
+  },
   message: {
     type: String,
     required: [true, 'Message is required'],
@@ -21,6 +26,8 @@ const contactSchema = new mongoose.Schema({
     default: Date.now,
   },
 });
+
+contactSchema.index({ createdAt: -1 });
 
 const Contact = mongoose.model('Contact', contactSchema);
 module.exports = Contact;

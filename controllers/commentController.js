@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Comment = require('../models/Comment');
 const Blog = require('../models/Blog');
 
@@ -12,8 +13,15 @@ const addComment = async (req, res) => {
       });
     }
 
-    const blog = await Blog.findById(blogId);
-    if (!blog) {
+    if (!mongoose.isValidObjectId(blogId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid blogId',
+      });
+    }
+
+    const exists = await Blog.exists({ _id: blogId });
+    if (!exists) {
       return res.status(404).json({
         success: false,
         message: 'Blog not found',
@@ -41,11 +49,49 @@ const addComment = async (req, res) => {
   }
 };
 
+const getAllComments = async (req, res) => {
+  try {
+    const comments = await Comment.find()
+      .sort({ createdAt: -1 })
+      .populate('blogId', 'title slug')
+      .lean();
+
+    const formatted = comments.map((c) => {
+      const populatedBlog = c.blogId && typeof c.blogId === 'object' ? c.blogId : null;
+      return {
+        ...c,
+        blogId: populatedBlog ? populatedBlog._id : c.blogId,
+        blogTitle: populatedBlog ? populatedBlog.title : '',
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      count: formatted.length,
+      data: formatted,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching comments',
+      error: error.message,
+    });
+  }
+};
+
 const getCommentsByBlog = async (req, res) => {
   try {
     const { blogId } = req.params;
+    if (!mongoose.isValidObjectId(blogId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid blogId',
+      });
+    }
 
-    const comments = await Comment.find({ blogId }).sort({ createdAt: -1 });
+    const comments = await Comment.find({ blogId })
+      .sort({ createdAt: -1 })
+      .lean();
 
     res.status(200).json({
       success: true,
@@ -64,16 +110,20 @@ const getCommentsByBlog = async (req, res) => {
 const deleteComment = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid comment ID',
+      });
+    }
 
-    const comment = await Comment.findById(id);
+    const comment = await Comment.findByIdAndDelete(id).lean();
     if (!comment) {
       return res.status(404).json({
         success: false,
         message: 'Comment not found',
       });
     }
-
-    await Comment.findByIdAndDelete(id);
 
     res.status(200).json({
       success: true,
@@ -90,6 +140,7 @@ const deleteComment = async (req, res) => {
 
 module.exports = {
   addComment,
+  getAllComments,
   getCommentsByBlog,
   deleteComment,
 };

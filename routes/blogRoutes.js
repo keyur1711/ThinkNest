@@ -6,6 +6,7 @@ const { uploadFeaturedImage } = require('../middleware/uploadMiddleware');
 const {
   createBlog,
   getAllBlogs,
+  getBlogById,
   getSingleBlogBySlug,
   updateBlog,
   deleteBlog,
@@ -13,6 +14,7 @@ const {
 
 // Public routes
 router.get('/', getAllBlogs);
+router.get('/id/:id', authMiddleware, getBlogById);
 router.get('/:slug', optionalAuthMiddleware, getSingleBlogBySlug);
 
 // Admin-only routes (require JWT)

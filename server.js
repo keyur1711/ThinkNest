@@ -1,4 +1,5 @@
 const path = require('path');
+const zlib = require('zlib');
 const dotenv = require('dotenv');
 
 // Load .env first, before any code that reads process.env
@@ -10,6 +11,7 @@ const cors = require('cors');
 const connectDB = require('./config/db');
 
 const app = express();
+app.disable('x-powered-by');
 
 app.use(express.json());
 
@@ -20,6 +22,44 @@ const corsOptions = {
   optionsSuccessStatus: 200,
 };
 app.use(cors(corsOptions));
+
+// Lightweight gzip compression for JSON payloads >= 1 KB
+app.use((req, res, next) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!/\bgzip\b/i.test(acceptEncoding)) {
+    return next();
+  }
+
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    if (res.headersSent) return origJson(body);
+    let jsonStr;
+    try {
+      jsonStr = JSON.stringify(body);
+    } catch {
+      return origJson(body);
+    }
+
+    const buf = Buffer.from(jsonStr, 'utf8');
+    if (buf.length < 1024) {
+      return origJson(body);
+    }
+
+    zlib.gzip(buf, (err, compressed) => {
+      if (err || res.headersSent) {
+        return origJson(body);
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', compressed.length);
+      return res.end(compressed);
+    });
+    return res;
+  };
+
+  return next();
+});
 
 const blogRoutes = require('./routes/blogRoutes');
 const adminRoutes = require('./routes/adminRoutes');

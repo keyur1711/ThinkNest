@@ -1,8 +1,9 @@
+const mongoose = require('mongoose');
 const Contact = require('../models/Contact');
 
 const sendMessage = async (req, res) => {
   try {
-    const { name, email, message } = req.body;
+    const { name, email, subject, message } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({
@@ -26,6 +27,7 @@ const sendMessage = async (req, res) => {
     const contact = await Contact.create({
       name: name.trim(),
       email: email.trim(),
+      subject: subject ? String(subject).trim() : '',
       message: message.trim(),
     });
 
@@ -36,6 +38,7 @@ const sendMessage = async (req, res) => {
         _id: contact._id,
         name: contact.name,
         email: contact.email,
+        subject: contact.subject,
         createdAt: contact.createdAt,
       },
     });
@@ -50,7 +53,9 @@ const sendMessage = async (req, res) => {
 
 const getAllMessages = async (req, res) => {
   try {
-    const messages = await Contact.find().sort({ createdAt: -1 });
+    const messages = await Contact.find()
+      .sort({ createdAt: -1 })
+      .lean();
 
     res.status(200).json({
       success: true,
@@ -69,16 +74,20 @@ const getAllMessages = async (req, res) => {
 const deleteMessage = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid message ID',
+      });
+    }
 
-    const contact = await Contact.findById(id);
+    const contact = await Contact.findByIdAndDelete(id).lean();
     if (!contact) {
       return res.status(404).json({
         success: false,
         message: 'Message not found',
       });
     }
-
-    await Contact.findByIdAndDelete(id);
 
     res.status(200).json({
       success: true,

@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Subscriber = require('../models/Subscriber');
 
 const subscribeUser = async (req, res) => {
@@ -12,7 +13,7 @@ const subscribeUser = async (req, res) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const existing = await Subscriber.findOne({ email: normalizedEmail });
+    const existing = await Subscriber.exists({ email: normalizedEmail });
 
     if (existing) {
       return res.status(400).json({
@@ -49,7 +50,9 @@ const subscribeUser = async (req, res) => {
 
 const getAllSubscribers = async (req, res) => {
   try {
-    const subscribers = await Subscriber.find().sort({ createdAt: -1 });
+    const subscribers = await Subscriber.find()
+      .sort({ createdAt: -1 })
+      .lean();
 
     res.status(200).json({
       success: true,
@@ -68,16 +71,20 @@ const getAllSubscribers = async (req, res) => {
 const deleteSubscriber = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid subscriber ID',
+      });
+    }
 
-    const subscriber = await Subscriber.findById(id);
+    const subscriber = await Subscriber.findByIdAndDelete(id).lean();
     if (!subscriber) {
       return res.status(404).json({
         success: false,
         message: 'Subscriber not found',
       });
     }
-
-    await Subscriber.findByIdAndDelete(id);
 
     res.status(200).json({
       success: true,
